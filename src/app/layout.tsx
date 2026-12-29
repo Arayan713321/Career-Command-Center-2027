@@ -1,3 +1,4 @@
+import React, { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "sonner";
@@ -48,7 +49,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     >
       <body className="min-h-full">
         <CareerProvider>
-          <AppShell>{children}</AppShell>
+          <Suspense fallback={<div className="min-h-screen bg-[var(--bg)]" />}>
+            <AppShell>{children}</AppShell>
+          </Suspense>
           <Toaster
             position="bottom-right"
             toastOptions={{

@@ -6,6 +6,7 @@ import { createInitialSeedState } from "@/lib/seed-data";
 import { isSupabaseConfigured, createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { computeFitScore } from "@/lib/analytics";
 import { generateId } from "@/lib/utils";
+import { BADGE_DEFS, evaluateNewlyEarnedBadges } from "@/lib/progression";
 import type {
   ApplicationFollowup,
   CareerStoreState,
@@ -21,9 +22,11 @@ import type {
   Profile,
   Project,
   ProjectMilestone,
+  QuizAttempt,
   RoadmapPhase,
   Skill,
   TaskItem,
+  UserBadge,
   UserSettings,
   WeeklyReview,
 } from "@/lib/types";
@@ -102,6 +105,8 @@ interface CareerContextValue {
   // Documents
   addDocument: (d: Omit<DocumentItem, "id" | "user_id" | "created_at">) => void;
   deleteDocument: (id: string) => void;
+  // Progression (Quizzes & Badges)
+  recordQuizAttempt: (attempt: Omit<QuizAttempt, "id" | "user_id" | "attempted_at">) => string[];
 }
 
 const CareerContext = createContext<CareerContextValue | null>(null);
@@ -126,7 +131,11 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
         if (raw) {
           const parsed = JSON.parse(raw) as CareerStoreState;
           if (parsed && parsed.profile && Array.isArray(parsed.skills)) {
-            setState(parsed);
+            setState({
+              ...parsed,
+              quizAttempts: Array.isArray(parsed.quizAttempts) ? parsed.quizAttempts : [],
+              earnedBadges: Array.isArray(parsed.earnedBadges) ? parsed.earnedBadges : [],
+            });
           }
         }
       } catch {
@@ -425,9 +434,8 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
   );
 
   const toggleMilestone = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      milestones: prev.milestones.map((m) =>
+    setState((prev) => {
+      const nextMilestones = prev.milestones.map((m) =>
         m.id === id
           ? {
               ...m,
@@ -435,9 +443,27 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
               completed_at: !m.completed ? new Date().toISOString() : null,
             }
           : m
-      ),
-    }));
-  }, []);
+      );
+      const nextState = { ...prev, milestones: nextMilestones };
+      const newSlugs = evaluateNewlyEarnedBadges(nextState);
+      if (!newSlugs.length) return nextState;
+      const newBadges: UserBadge[] = newSlugs.map((slug) => ({
+        id: generateId(),
+        user_id: uid,
+        badge_slug: slug,
+        earned_at: new Date().toISOString(),
+        evidence: "Earned via Integration Hub milestones",
+      }));
+      newSlugs.forEach((slug) => {
+        const def = BADGE_DEFS.find((b) => b.slug === slug);
+        toast.success(`Badge unlocked: ${def?.title ?? slug}`);
+      });
+      return {
+        ...nextState,
+        earnedBadges: [...prev.earnedBadges, ...newBadges],
+      };
+    });
+  }, [uid]);
 
   const deleteMilestone = useCallback((id: string) => {
     setState((prev) => ({
@@ -774,6 +800,56 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
     toast.success("Document deleted");
   }, []);
 
+  // --- Progression (Quizzes & Badges) ---
+  const recordQuizAttempt = useCallback(
+    (attempt: Omit<QuizAttempt, "id" | "user_id" | "attempted_at">): string[] => {
+      const entry: QuizAttempt = {
+        ...attempt,
+        id: generateId(),
+        user_id: uid,
+        attempted_at: new Date().toISOString(),
+      };
+      let awarded: string[] = [];
+      setState((prev) => {
+        const nextAttempts = [entry, ...(prev.quizAttempts ?? [])];
+        const nextState = { ...prev, quizAttempts: nextAttempts };
+        const newSlugs = evaluateNewlyEarnedBadges(nextState);
+        awarded = newSlugs;
+        const newBadges: UserBadge[] = newSlugs.map((slug) => ({
+          id: generateId(),
+          user_id: uid,
+          badge_slug: slug,
+          earned_at: new Date().toISOString(),
+          evidence: `Passed ${attempt.track_slug} quiz (${attempt.score_pct}%)`,
+        }));
+        return {
+          ...nextState,
+          earnedBadges: [...(prev.earnedBadges ?? []), ...newBadges],
+        };
+      });
+
+      if (supabaseReady && mode === "supabase") {
+        const sb = createSupabaseBrowserClient();
+        sb?.from("quiz_attempts").insert({
+          user_id: uid,
+          track_slug: entry.track_slug,
+          score_pct: entry.score_pct,
+          passed: entry.passed,
+          weak_topics: entry.weak_topics,
+          answers_json: entry.answers_json,
+        });
+      }
+
+      if (attempt.passed) {
+        toast.success(`Quiz passed (${attempt.score_pct}%)!`);
+      } else {
+        toast.info(`Score ${attempt.score_pct}% — review weak topics and retry.`);
+      }
+      return awarded;
+    },
+    [uid, supabaseReady, mode]
+  );
+
   return (
     <CareerContext.Provider
       value={{
@@ -835,6 +911,7 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
         saveMonthlyReview,
         addDocument,
         deleteDocument,
+        recordQuizAttempt,
       }}
     >
       {children}

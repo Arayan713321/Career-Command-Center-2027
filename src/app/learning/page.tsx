@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Plus, ExternalLink, Trash2, CheckCircle2, Circle, BookOpen, Play } from "lucide-react";
+import Link from "next/link";
+import { Plus, ExternalLink, Trash2, CheckCircle2, Circle, BookOpen, Play, Award, Lock, Zap } from "lucide-react";
 import { FocusTimer } from "@/components/focus-timer";
-import { LEARNING_QUESTS } from "@/lib/sprint";
+import { BADGE_DEFS, QUIZ_TRACKS } from "@/lib/progression";
 import { useCareer } from "@/components/career-provider";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -166,65 +167,115 @@ export default function LearningPage() {
         </div>
       </div>
 
-      {/* Visual Quest Board */}
+      {/* Visual Quest Board: Study -> Quiz -> Badge */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--fg-subtle)]">
-            Learning Quest Board
+            Study → Quiz → Mastery Board
           </h2>
           <span className="text-[11px] text-[var(--fg-subtle)]">
-            Click &ldquo;Start This&rdquo; to launch a focused sprint
+            Score 80%+ to prove mastery &amp; earn badges
           </span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {LEARNING_QUESTS.map((q) => {
-            const doneCount = state.sessions.filter((s) => s.category === q.category).length;
-            const pct = Math.min(100, Math.round((doneCount / q.targetSessions) * 100));
+          {QUIZ_TRACKS.map((q) => {
+            const best = (state.quizAttempts ?? [])
+              .filter((a) => a.track_slug === q.slug)
+              .sort((a, b) => b.score_pct - a.score_pct)[0];
+            const passed = Boolean(best?.passed);
             return (
               <div
-                key={q.id}
-                className="border border-[var(--border-color)] bg-[var(--surface)] p-4 flex flex-col justify-between gap-3 hover:border-[var(--accent)]/50 transition-colors"
+                key={q.slug}
+                className={`border p-4 flex flex-col justify-between gap-3 transition-colors ${
+                  passed
+                    ? "border-emerald-500/40 bg-emerald-500/6"
+                    : "border-[var(--border-color)] bg-[var(--surface)] hover:border-[var(--accent)]/50"
+                }`}
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-[var(--fg)]">{q.name}</span>
-                    <span className="text-[11px] font-mono text-[var(--fg-muted)]">{pct}%</span>
+                    <span className="text-sm font-semibold text-[var(--fg)]">{q.title}</span>
+                    <span
+                      className={`text-[11px] font-mono ${
+                        passed ? "text-emerald-400" : "text-[var(--fg-muted)]"
+                      }`}
+                    >
+                      {best ? `${best.score_pct}%` : "Not tried"}
+                    </span>
                   </div>
                   <div className="h-1 bg-[var(--surface-elevated)] overflow-hidden">
                     <div
                       className={`h-full transition-all ${
-                        pct >= 100 ? "bg-emerald-400" : "bg-[var(--accent)]"
+                        passed ? "bg-emerald-400" : "bg-[var(--accent)]"
                       }`}
-                      style={{ width: `${pct}%` }}
+                      style={{ width: `${best?.score_pct ?? 0}%` }}
                     />
                   </div>
-                  <p className="text-[11px] text-[var(--fg-subtle)] leading-snug">{q.summary}</p>
-                </div>
-
-                <div className="space-y-2 pt-2 border-t border-[var(--border-color)]">
                   <a
-                    href={q.nextLessonUrl}
+                    href={q.studyUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="flex items-center justify-between text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg)]"
                   >
-                    <span className="truncate">{q.nextLessonTitle}</span>
+                    <span className="truncate">Study: {q.studyTitle}</span>
                     <ExternalLink className="h-3 w-3 shrink-0 ml-1" />
                   </a>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-[var(--border-color)]">
                   <Button
-                    variant="primary"
+                    variant="outline"
                     size="sm"
-                    className="w-full min-h-[38px]"
+                    className="min-h-[38px]"
                     onClick={() =>
                       setActiveQuest({
-                        topic: `${q.name}: ${q.nextLessonTitle}`,
+                        topic: `${q.title}: ${q.studyTitle}`,
                         category: q.category,
-                        mins: q.recommendedMins,
+                        mins: 45,
                       })
                     }
                   >
-                    <Play className="h-3 w-3 fill-current" /> Start This ({q.recommendedMins}m)
+                    <Play className="h-3 w-3 fill-current" /> Focus
                   </Button>
+                  <Link href={`/learning/quiz/${q.slug}`}>
+                    <Button variant="primary" size="sm" className="w-full min-h-[38px]">
+                      <Zap className="h-3 w-3" /> {passed ? "Retake" : "Quiz"}
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Earned Badges Vault */}
+      <div className="border border-[var(--border-color)] bg-[var(--surface)] p-5 space-y-3">
+        <div className="text-xs font-semibold uppercase tracking-wider text-[var(--fg-subtle)]">
+          Proof-of-Skill Badge Vault ({(state.earnedBadges ?? []).length} / {BADGE_DEFS.length})
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {BADGE_DEFS.map((b) => {
+            const earned = (state.earnedBadges ?? []).some((e) => e.badge_slug === b.slug);
+            return (
+              <div
+                key={b.slug}
+                className={`border p-3 flex items-start gap-2.5 ${
+                  earned
+                    ? "border-emerald-500/40 bg-emerald-500/8"
+                    : "border-[var(--border-color)] bg-[var(--bg)]"
+                }`}
+              >
+                {earned ? (
+                  <Award className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+                ) : (
+                  <Lock className="h-4 w-4 text-[var(--fg-subtle)] shrink-0 mt-0.5" />
+                )}
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-[var(--fg)]">{b.title}</div>
+                  <div className="text-[11px] text-[var(--fg-subtle)] mt-0.5">
+                    {earned ? "Earned" : `Locked · ${b.requirement}`}
+                  </div>
                 </div>
               </div>
             );

@@ -12,6 +12,9 @@ import {
   ChevronUp,
   Flame,
   Send,
+  Award,
+  Lock,
+  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useCareer } from "@/components/career-provider";
@@ -24,6 +27,7 @@ import {
   getProjectProgress,
 } from "@/lib/analytics";
 import { WEEK_1_MISSIONS, getSprintStatus } from "@/lib/sprint";
+import { BADGE_DEFS, QUIZ_TRACKS } from "@/lib/progression";
 import { formatDateInput } from "@/lib/utils";
 
 export default function OverviewPage() {
@@ -171,31 +175,61 @@ export default function OverviewPage() {
     }
   };
 
+  const earnedSlugs = new Set((state.earnedBadges ?? []).map((b) => b.badge_slug));
+  const passedTracks = new Set(
+    (state.quizAttempts ?? []).filter((a) => a.passed).map((a) => a.track_slug)
+  );
+  const nextQuiz = QUIZ_TRACKS.find((t) => !passedTracks.has(t.slug)) ?? QUIZ_TRACKS[0];
+  const longTermPct = Math.min(100, Math.round((earnedSlugs.size / BADGE_DEFS.length) * 60 + hubProgress.pct * 0.4));
+
   return (
     <div className="space-y-6 animate-fade-up">
-      {/* 1. Sprint / Phase Banner */}
-      <div className="border border-[var(--border-color)] bg-[var(--surface)] px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-          <span className="font-semibold tracking-wider text-[var(--accent)]">
-            WEEK {sprint.weekNumber}
-          </span>
-          <span className="text-[var(--fg)] font-medium">{sprint.phaseTitle}</span>
-          <span className="text-[var(--fg-subtle)]">
-            {sprint.isPreLaunch
-              ? `· Kickoff in ${sprint.daysUntilKickoff} ${sprint.daysUntilKickoff === 1 ? "day" : "days"} (${state.settings.sprint_start_date || "2026-12-31"})`
-              : `· Day ${sprint.dayOfSprint} of 90`}
-          </span>
-        </div>
-        <div className="flex items-center gap-3 shrink-0">
-          <div className="w-28 h-1.5 bg-[var(--surface-elevated)] overflow-hidden">
-            <div
-              className="h-full bg-[var(--accent)] transition-all"
-              style={{ width: `${sprint.progressPct90}%` }}
-            />
+      {/* 1. Persistent North-Star Mission Control Banner */}
+      <div className="border border-[var(--accent)]/40 bg-[var(--accent)]/8 p-5 space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+          <div>
+            <div className="text-[10px] font-semibold uppercase tracking-widest text-[var(--accent)]">
+              North-Star Mission · Stage {Math.min(4, Math.floor(earnedSlugs.size / 2) + 1)} of 4: {sprint.phaseTitle}
+            </div>
+            <div className="text-sm font-semibold text-[var(--fg)] mt-1">
+              {state.profile.primary_target} ({state.profile.target_comp} · {state.profile.preferred_locations.join(" / ")})
+            </div>
           </div>
           <span className="text-[11px] font-mono text-[var(--fg-muted)]">
-            {sprint.progressPct90}%
+            {earnedSlugs.size}/{BADGE_DEFS.length} badges ·{" "}
+            {sprint.isPreLaunch
+              ? `Kickoff in ${sprint.daysUntilKickoff}d`
+              : `Day ${sprint.dayOfSprint}/90`}
           </span>
+        </div>
+
+        <div className="text-xs text-[var(--fg-muted)]">
+          <span className="text-[var(--fg)] font-medium">Next unlock:</span> Pass the{" "}
+          <Link href={`/learning/quiz/${nextQuiz.slug}`} className="text-[var(--accent)] hover:underline font-medium">
+            {nextQuiz.title} Mastery Quiz (80%+)
+          </Link>{" "}
+          to earn your next badge &amp; unlock higher role tiers.
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div className="space-y-1">
+            <div className="flex justify-between text-[10px] text-[var(--fg-subtle)]">
+              <span>90-Day Sprint</span>
+              <span className="font-mono">{sprint.progressPct90}%</span>
+            </div>
+            <div className="h-1 bg-[var(--surface-elevated)] overflow-hidden">
+              <div className="h-full bg-[var(--accent)]" style={{ width: `${sprint.progressPct90}%` }} />
+            </div>
+          </div>
+          <div className="space-y-1">
+            <div className="flex justify-between text-[10px] text-[var(--fg-subtle)]">
+              <span>Path to ₹1L+/mo Lead / FDE</span>
+              <span className="font-mono">{longTermPct}%</span>
+            </div>
+            <div className="h-1 bg-[var(--surface-elevated)] overflow-hidden">
+              <div className="h-full bg-emerald-400" style={{ width: `${longTermPct}%` }} />
+            </div>
+          </div>
         </div>
       </div>
 
@@ -216,14 +250,21 @@ export default function OverviewPage() {
           </h1>
         </div>
 
-        <Button
-          variant="primary"
-          size="lg"
-          className="w-full md:w-auto min-h-[46px] px-6 font-semibold shadow-lg shadow-indigo-500/20"
-          onClick={() => setTimerOpen(true)}
-        >
-          <Play className="h-4 w-4 fill-current" /> Start 60m Focus Timer
-        </Button>
+        <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+          <Link href={`/learning/quiz/${nextQuiz.slug}`} className="w-full sm:w-auto">
+            <Button variant="outline" size="lg" className="w-full min-h-[46px] px-4">
+              <Zap className="h-4 w-4 text-[var(--accent)]" /> 3-Min Quick Quiz
+            </Button>
+          </Link>
+          <Button
+            variant="primary"
+            size="lg"
+            className="w-full sm:w-auto min-h-[46px] px-6 font-semibold shadow-lg shadow-indigo-500/20"
+            onClick={() => setTimerOpen(true)}
+          >
+            <Play className="h-4 w-4 fill-current" /> Start 60m Focus Timer
+          </Button>
+        </div>
       </div>
 
       {/* 3. Today's Mission Card (1 Primary + 1 Small Project/Job Action) */}
@@ -356,6 +397,41 @@ export default function OverviewPage() {
               </div>
             </Link>
           ))}
+        </div>
+      </div>
+
+      {/* 4.5 Badge Vault Strip */}
+      <div className="border border-[var(--border-color)] bg-[var(--surface)] p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="text-xs font-semibold text-[var(--fg)]">
+            Proof-of-Skill Badges ({earnedSlugs.size} / {BADGE_DEFS.length})
+          </div>
+          <Link href="/learning" className="text-xs text-[var(--accent)] hover:underline">
+            Take quizzes
+          </Link>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+          {BADGE_DEFS.map((b) => {
+            const earned = earnedSlugs.has(b.slug);
+            return (
+              <div
+                key={b.slug}
+                title={b.requirement}
+                className={`border p-2.5 text-center space-y-1 ${
+                  earned
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                    : "border-[var(--border-color)] bg-[var(--bg)] text-[var(--fg-subtle)]"
+                }`}
+              >
+                {earned ? (
+                  <Award className="h-4 w-4 mx-auto text-emerald-400" />
+                ) : (
+                  <Lock className="h-3.5 w-3.5 mx-auto opacity-60" />
+                )}
+                <div className="text-[11px] font-medium truncate">{b.shortLabel}</div>
+              </div>
+            );
+          })}
         </div>
       </div>
 

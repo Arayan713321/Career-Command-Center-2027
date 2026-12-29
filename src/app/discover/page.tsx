@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { JOBS_TABS, SectionTabs } from "@/components/section-tabs";
+import { RolesUnlockedPanel } from "@/components/roles-unlocked-panel";
 import { DISCOVERY_PRESET_FILTERS } from "@/lib/types";
 import { formatDateInput, formatShortDate } from "@/lib/utils";
 
@@ -90,6 +91,9 @@ export default function DiscoverPage() {
           <code className="font-mono text-[11px]">.env.local</code>. No scraping against platform ToS.
         </div>
       </div>
+
+      {/* Roles Unlocked Gate */}
+      <RolesUnlockedPanel />
 
       {/* Preset Filter Pills */}
       <div className="flex flex-wrap gap-1.5">

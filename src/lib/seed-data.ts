@@ -454,5 +454,7 @@ export function createInitialSeedState(): CareerStoreState {
     weeklyReviews: [],
     monthlyReviews: [],
     documents: [],
+    quizAttempts: [],
+    earnedBadges: [],
   };
 }

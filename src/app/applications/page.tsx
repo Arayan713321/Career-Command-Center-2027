@@ -20,6 +20,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { JOBS_TABS, SectionTabs } from "@/components/section-tabs";
+import { RolesUnlockedPanel } from "@/components/roles-unlocked-panel";
 import {
   APPLICATION_STATUSES,
   type ApplicationStatus,
@@ -240,6 +241,9 @@ export default function ApplicationsPage() {
           <Plus className="h-3.5 w-3.5" /> Add Application
         </Button>
       </div>
+
+      {/* Roles Unlocked Gate */}
+      <RolesUnlockedPanel />
 
       {/* Weekly Application Goal Meter + Quick-Paste URL */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

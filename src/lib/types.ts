@@ -415,6 +415,25 @@ export interface DocumentItem {
   local_blob_url?: string;
 }
 
+export interface QuizAttempt {
+  id: string;
+  user_id: string;
+  track_slug: string;
+  score_pct: number;
+  passed: boolean;
+  weak_topics: string[];
+  answers_json: number[];
+  attempted_at: string;
+}
+
+export interface UserBadge {
+  id: string;
+  user_id: string;
+  badge_slug: string;
+  earned_at: string;
+  evidence: string;
+}
+
 export interface CareerStoreState {
   profile: Profile;
   settings: UserSettings;
@@ -436,4 +455,6 @@ export interface CareerStoreState {
   weeklyReviews: WeeklyReview[];
   monthlyReviews: MonthlyReview[];
   documents: DocumentItem[];
+  quizAttempts: QuizAttempt[];
+  earnedBadges: UserBadge[];
 }
