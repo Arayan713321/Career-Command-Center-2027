@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Plus, ExternalLink, Trash2, CheckCircle2, Circle, BookOpen } from "lucide-react";
+import { Plus, ExternalLink, Trash2, CheckCircle2, Circle, BookOpen, Play } from "lucide-react";
+import { FocusTimer } from "@/components/focus-timer";
+import { LEARNING_QUESTS } from "@/lib/sprint";
 import { useCareer } from "@/components/career-provider";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -29,6 +31,11 @@ export default function LearningPage() {
   const [sessionModalOpen, setSessionModalOpen] = useState(false);
   const [resourceModalOpen, setResourceModalOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [activeQuest, setActiveQuest] = useState<{
+    topic: string;
+    category: string;
+    mins: number;
+  } | null>(null);
 
   // New session form
   const [topic, setTopic] = useState("");
@@ -156,6 +163,72 @@ export default function LearningPage() {
           <Button variant="primary" size="sm" onClick={() => setSessionModalOpen(true)}>
             <Plus className="h-3.5 w-3.5" /> Log Session
           </Button>
+        </div>
+      </div>
+
+      {/* Visual Quest Board */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--fg-subtle)]">
+            Learning Quest Board
+          </h2>
+          <span className="text-[11px] text-[var(--fg-subtle)]">
+            Click &ldquo;Start This&rdquo; to launch a focused sprint
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {LEARNING_QUESTS.map((q) => {
+            const doneCount = state.sessions.filter((s) => s.category === q.category).length;
+            const pct = Math.min(100, Math.round((doneCount / q.targetSessions) * 100));
+            return (
+              <div
+                key={q.id}
+                className="border border-[var(--border-color)] bg-[var(--surface)] p-4 flex flex-col justify-between gap-3 hover:border-[var(--accent)]/50 transition-colors"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-[var(--fg)]">{q.name}</span>
+                    <span className="text-[11px] font-mono text-[var(--fg-muted)]">{pct}%</span>
+                  </div>
+                  <div className="h-1 bg-[var(--surface-elevated)] overflow-hidden">
+                    <div
+                      className={`h-full transition-all ${
+                        pct >= 100 ? "bg-emerald-400" : "bg-[var(--accent)]"
+                      }`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-[var(--fg-subtle)] leading-snug">{q.summary}</p>
+                </div>
+
+                <div className="space-y-2 pt-2 border-t border-[var(--border-color)]">
+                  <a
+                    href={q.nextLessonUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center justify-between text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                  >
+                    <span className="truncate">{q.nextLessonTitle}</span>
+                    <ExternalLink className="h-3 w-3 shrink-0 ml-1" />
+                  </a>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="w-full min-h-[38px]"
+                    onClick={() =>
+                      setActiveQuest({
+                        topic: `${q.name}: ${q.nextLessonTitle}`,
+                        category: q.category,
+                        mins: q.recommendedMins,
+                      })
+                    }
+                  >
+                    <Play className="h-3 w-3 fill-current" /> Start This ({q.recommendedMins}m)
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -516,6 +589,14 @@ export default function LearningPage() {
         title="Delete learning session?"
         description="This will remove the session and any linked spaced revision reminder."
         onConfirm={() => deleteId && deleteSession(deleteId)}
+      />
+
+      <FocusTimer
+        open={Boolean(activeQuest)}
+        onClose={() => setActiveQuest(null)}
+        defaultTopic={activeQuest?.topic}
+        defaultCategory={activeQuest?.category}
+        defaultMinutes={activeQuest?.mins ?? 45}
       />
     </div>
   );

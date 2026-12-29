@@ -28,6 +28,9 @@ export default function SettingsPage() {
   const [targetComp, setTargetComp] = useState(state.profile.target_comp);
   const [notice, setNotice] = useState(String(state.profile.notice_period_days));
   const [dailyGoal, setDailyGoal] = useState(String(state.settings.daily_study_goal_mins));
+  const [sprintStart, setSprintStart] = useState(
+    state.settings.sprint_start_date || "2026-12-31"
+  );
 
   const saveTargets = (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,6 +42,7 @@ export default function SettingsPage() {
     });
     updateSettings({
       daily_study_goal_mins: Math.max(15, Number(dailyGoal) || 60),
+      sprint_start_date: sprintStart || "2026-12-31",
     });
   };
 
@@ -138,7 +142,7 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
                 <Input value={secondaryTarget} onChange={(e) => setSecondaryTarget(e.target.value)} />
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
                 <Label>Target Compensation</Label>
                 <Input value={targetComp} onChange={(e) => setTargetComp(e.target.value)} />
@@ -150,6 +154,10 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
               <div>
                 <Label>Daily Study Goal (mins)</Label>
                 <Input type="number" min={15} value={dailyGoal} onChange={(e) => setDailyGoal(e.target.value)} />
+              </div>
+              <div>
+                <Label>Sprint Kickoff Date</Label>
+                <Input type="date" value={sprintStart} onChange={(e) => setSprintStart(e.target.value)} />
               </div>
             </div>
             <div className="flex items-center justify-between pt-2">

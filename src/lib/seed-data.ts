@@ -62,10 +62,11 @@ export function createInitialSeedState(): CareerStoreState {
       user_id: UID,
       theme: "dark",
       daily_study_goal_mins: 60,
-      weekly_app_goal: 8,
+      weekly_app_goal: 10,
       show_health_breakdown: true,
       email_reminders_enabled: false,
       target_year: 2027,
+      sprint_start_date: "2026-12-31",
     },
     tracks: [
       { id: "trk-sql", user_id: UID, name: "SQL / DBs", slug: "sql-dbs", description: "Joins, indexing, transactions, query tuning", color: "#3b82f6", sort_order: 1 },

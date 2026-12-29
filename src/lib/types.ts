@@ -130,6 +130,7 @@ export interface UserSettings {
   show_health_breakdown: boolean;
   email_reminders_enabled: boolean;
   target_year: number;
+  sprint_start_date?: string;
 }
 
 export interface LearningTrack {

@@ -1,35 +1,48 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { CheckCircle2, Circle, ChevronDown, ChevronUp, Plus } from "lucide-react";
+import Link from "next/link";
 import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-  AreaChart,
-  Area,
-} from "recharts";
+  Play,
+  CheckCircle2,
+  Circle,
+  ExternalLink,
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  Flame,
+  Send,
+} from "lucide-react";
+import { toast } from "sonner";
 import { useCareer } from "@/components/career-provider";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FocusTimer } from "@/components/focus-timer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { computeCareerHealth, getProjectProgress } from "@/lib/analytics";
-import { formatDateInput, get2027CountdownLabel } from "@/lib/utils";
+import {
+  computeCareerHealth,
+  computeStudyStreak,
+  getProjectProgress,
+} from "@/lib/analytics";
+import { WEEK_1_MISSIONS, getSprintStatus } from "@/lib/sprint";
+import { formatDateInput } from "@/lib/utils";
 
 export default function OverviewPage() {
-  const { state, toggleTaskDone, addTask, setQuickAddOpen, setQuickAddTab } = useCareer();
-  const [inlineTask, setInlineTask] = useState("");
+  const { state, toggleTaskDone, addTask, addApplication } = useCareer();
+  const [timerOpen, setTimerOpen] = useState(false);
+  const [missionPrimaryDone, setMissionPrimaryDone] = useState(false);
+  const [missionSecondaryDone, setMissionSecondaryDone] = useState(false);
+  const [quickInput, setQuickInput] = useState("");
   const [showBreakdown, setShowBreakdown] = useState(false);
-  const [showAnalytics, setShowAnalytics] = useState(false);
 
-  const countdownLabel = get2027CountdownLabel();
+  const sprint = useMemo(
+    () => getSprintStatus(state.settings.sprint_start_date || "2026-12-31"),
+    [state.settings.sprint_start_date]
+  );
+  const mission = sprint.todayMission;
+  const streak = useMemo(() => computeStudyStreak(state.sessions), [state.sessions]);
   const health = computeCareerHealth(state);
 
-  // 4 Core KPIs
+  // Key metrics
   const totalStudyHrs = useMemo(
     () => state.sessions.reduce((acc, s) => acc + (s.actual_mins || 0), 0) / 60,
     [state.sessions]
@@ -46,334 +59,459 @@ export default function OverviewPage() {
     "Offer received",
     "Accepted",
   ]);
-  const appsCount = state.applications.filter((a) => sentStatuses.has(a.status)).length;
+  const appsSent = state.applications.filter((a) => sentStatuses.has(a.status)).length;
+  const offersCount = state.applications.filter(
+    (a) => a.status === "Offer received" || a.status === "Accepted"
+  ).length;
+
   const primaryProject = state.projects.find((p) => p.is_primary && !p.is_archived);
-  const primaryProgress = primaryProject
+  const hubProgress = primaryProject
     ? getProjectProgress(primaryProject.id, state.milestones)
-    : { done: 0, total: 0, pct: 0 };
+    : { done: 0, total: 10, pct: 0 };
 
-  // Analytics chart data (only rendered when expanded)
-  const monthlyStudyData = useMemo(() => {
-    const now = new Date();
-    const map: Record<string, number> = {};
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      map[key] = 0;
-    }
-    state.sessions.forEach((s) => {
-      const key = s.session_date.slice(0, 7);
-      if (key in map) map[key] += (s.actual_mins || 0) / 60;
-    });
-    return Object.entries(map).map(([k, hrs]) => ({
-      month: new Date(`${k}-01T00:00:00`).toLocaleDateString("en-IN", { month: "short" }),
-      hours: Number(hrs.toFixed(1)),
-    }));
-  }, [state.sessions]);
+  const avgSkillRatio = state.skills.length
+    ? Math.round(
+        (state.skills.reduce(
+          (acc, s) => acc + (s.target_level > 0 ? Math.min(1, s.proficiency / s.target_level) : 0),
+          0
+        ) /
+          state.skills.length) *
+          100
+      )
+    : 0;
 
-  const weeklyData = useMemo(() => {
-    const now = new Date();
-    const days = [];
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(now.getDate() - i);
-      const ds = formatDateInput(d);
-      const mins = state.sessions
-        .filter((s) => s.session_date === ds)
-        .reduce((acc, s) => acc + (s.actual_mins || 0), 0);
-      days.push({
-        day: d.toLocaleDateString("en-IN", { weekday: "short" }),
-        mins,
+  const weeklyAppGoal = state.settings.weekly_app_goal || 10;
+  const weeklyAppPct = Math.min(100, Math.round((appsSent / weeklyAppGoal) * 100));
+
+  // Offer Readiness Pipeline
+  const pipelineSteps = [
+    { label: "Build Skills", meta: `${avgSkillRatio}% ready`, pct: avgSkillRatio, href: "/skills" },
+    { label: "Ship Integration Hub", meta: `${hubProgress.done}/${hubProgress.total}`, pct: hubProgress.pct, href: "/projects" },
+    { label: `Apply (${weeklyAppGoal}/wk)`, meta: `${appsSent}/${weeklyAppGoal}`, pct: weeklyAppPct, href: "/applications" },
+    { label: "Interviews", meta: `${state.interviews.length} logged`, pct: state.interviews.length > 0 ? Math.min(100, state.interviews.length * 33) : 0, href: "/interviews" },
+    { label: "Offer (₹6–8 LPA)", meta: offersCount > 0 ? `${offersCount} offer!` : "Target", pct: offersCount > 0 ? 100 : 0, href: "/applications" },
+  ];
+
+  // Smart Quick Capture: detects pasted URL as job link, otherwise adds task
+  const handleQuickCapture = (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = quickInput.trim();
+    if (!raw) return;
+
+    if (raw.startsWith("http://") || raw.startsWith("https://")) {
+      let host = "Saved Role";
+      try {
+        host = new URL(raw).hostname.replace("www.", "").split(".")[0];
+        host = host.charAt(0).toUpperCase() + host.slice(1);
+      } catch {
+        // ignore
+      }
+      addApplication({
+        discovery_id: null,
+        company: host,
+        role: "Integration / Implementation Engineer",
+        job_description: "",
+        url: raw,
+        location: "Remote India",
+        work_model: "Remote",
+        salary: "₹6–8 LPA",
+        experience_req: "0–2 yrs",
+        required_skills: [],
+        status: "Saved",
+        discovered_date: formatDateInput(),
+        applied_date: null,
+        deadline_date: null,
+        resume_version: "Master Resume",
+        cover_letter_url: "",
+        referral_info: "",
+        recruiter_info: "",
+        stage: "Saved",
+        next_followup_date: null,
+        notes: "Captured from Home Quick Capture bar.",
+        rejection_reason: "",
+        outcome: "",
+        fit_breakdown: {
+          skills: 75,
+          experience: 75,
+          roleRelevance: 85,
+          location: 90,
+          salary: 80,
+          growth: 85,
+        },
+      });
+    } else {
+      addTask({
+        title: raw,
+        description: "",
+        priority: "Medium",
+        status: "Todo",
+        due_date: formatDateInput(),
+        estimated_mins: 30,
+        actual_mins: null,
+        is_recurring: false,
+        recurrence_rule: "",
+        category: "General",
+        skill_id: null,
+        project_id: null,
+        application_id: null,
       });
     }
-    return days;
-  }, [state.sessions]);
+    setQuickInput("");
+  };
 
-  const handleInlineAdd = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inlineTask.trim()) return;
-    addTask({
-      title: inlineTask.trim(),
-      description: "",
-      priority: "Medium",
-      status: "Todo",
-      due_date: formatDateInput(),
-      estimated_mins: 30,
-      actual_mins: null,
-      is_recurring: false,
-      recurrence_rule: "",
-      category: "Learning",
-      skill_id: null,
-      project_id: null,
-      application_id: null,
-    });
-    setInlineTask("");
+  const handleToggleMission = (which: "primary" | "secondary") => {
+    if (which === "primary") {
+      const next = !missionPrimaryDone;
+      setMissionPrimaryDone(next);
+      if (next) toast.success("Primary mission nailed — keep rolling!");
+    } else {
+      const next = !missionSecondaryDone;
+      setMissionSecondaryDone(next);
+      if (next) toast.success("Action complete — one step closer to an offer.");
+    }
   };
 
   return (
-    <div className="space-y-6">
-      {/* 1. Calm Header — 1 primary button */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-2">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Welcome back, {state.profile.display_name}.
+    <div className="space-y-6 animate-fade-up">
+      {/* 1. Sprint / Phase Banner */}
+      <div className="border border-[var(--border-color)] bg-[var(--surface)] px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <span className="font-semibold tracking-wider text-[var(--accent)]">
+            WEEK {sprint.weekNumber}
+          </span>
+          <span className="text-[var(--fg)] font-medium">{sprint.phaseTitle}</span>
+          <span className="text-[var(--fg-subtle)]">
+            {sprint.isPreLaunch
+              ? `· Kickoff in ${sprint.daysUntilKickoff} ${sprint.daysUntilKickoff === 1 ? "day" : "days"} (${state.settings.sprint_start_date || "2026-12-31"})`
+              : `· Day ${sprint.dayOfSprint} of 90`}
+          </span>
+        </div>
+        <div className="flex items-center gap-3 shrink-0">
+          <div className="w-28 h-1.5 bg-[var(--surface-elevated)] overflow-hidden">
+            <div
+              className="h-full bg-[var(--accent)] transition-all"
+              style={{ width: `${sprint.progressPct90}%` }}
+            />
+          </div>
+          <span className="text-[11px] font-mono text-[var(--fg-muted)]">
+            {sprint.progressPct90}%
+          </span>
+        </div>
+      </div>
+
+      {/* 2. Top Hero Strip */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 py-1">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-3 text-xs text-[var(--fg-muted)]">
+            <span className="font-mono text-[var(--fg)]">
+              Week {sprint.weekNumber} · Day {sprint.dayOfSprint}
+            </span>
+            <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
+              <Flame className="h-3.5 w-3.5" />
+              {streak > 0 ? `${streak}d streak` : "Day 1 ready"}
+            </span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--fg)]">
+            Ready for your 60-min sprint, {state.profile.display_name}?
           </h1>
-          <p className="text-xs text-[var(--fg-muted)] mt-1.5">
-            {state.profile.primary_target} · {countdownLabel}
-          </p>
         </div>
 
         <Button
           variant="primary"
-          size="md"
-          className="w-full sm:w-auto min-h-[40px]"
-          onClick={() => {
-            setQuickAddTab("task");
-            setQuickAddOpen(true);
-          }}
+          size="lg"
+          className="w-full md:w-auto min-h-[46px] px-6 font-semibold shadow-lg shadow-indigo-500/20"
+          onClick={() => setTimerOpen(true)}
         >
-          <Plus className="h-3.5 w-3.5" /> Add
+          <Play className="h-4 w-4 fill-current" /> Start 60m Focus Timer
         </Button>
       </div>
 
-      {/* 2. Four Clean KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard label="Study Hours" value={`${totalStudyHrs.toFixed(1)}h`} />
-        <KpiCard label="Applications" value={String(appsCount)} />
-        <KpiCard label="Interviews" value={String(state.interviews.length)} />
-        <KpiCard
-          label="Project Progress"
-          value={`${primaryProgress.pct}%`}
-          sublabel={primaryProject ? primaryProject.name : undefined}
-        />
-      </div>
-
-      {/* 3. Two-Column Main Area */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Today's Focus */}
-        <Card className="lg:col-span-2 flex flex-col">
-          <CardHeader>
-            <CardTitle>Today&apos;s Focus</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 flex-1">
-            {state.tasks.length === 0 ? (
-              <p className="text-xs text-[var(--fg-subtle)] py-6 text-center">
-                No tasks yet. Add one below to keep today simple.
-              </p>
-            ) : (
-              <div className="divide-y divide-[var(--border-color)] border border-[var(--border-color)]">
-                {state.tasks.slice(0, 8).map((t) => {
-                  const done = t.status === "Done";
-                  const metaParts = [
-                    t.estimated_mins ? `${t.estimated_mins}m` : null,
-                    t.category,
-                  ].filter(Boolean);
-                  return (
-                    <button
-                      key={t.id}
-                      onClick={() => toggleTaskDone(t.id)}
-                      className="w-full flex items-center justify-between gap-4 px-4 py-3.5 text-left hover:bg-[var(--surface-elevated)]/40 cursor-pointer transition-colors min-h-[44px]"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        {done ? (
-                          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-                        ) : (
-                          <Circle className="h-4 w-4 text-[var(--fg-subtle)] shrink-0" />
-                        )}
-                        <span
-                          className={`text-xs truncate ${
-                            done
-                              ? "line-through text-[var(--fg-subtle)]"
-                              : "text-[var(--fg)]"
-                          }`}
-                        >
-                          {t.title}
-                        </span>
-                      </div>
-                      <span className="text-[11px] text-[var(--fg-subtle)] whitespace-nowrap shrink-0">
-                        {metaParts.join(" · ")}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            <form onSubmit={handleInlineAdd} className="flex gap-2 pt-2">
-              <Input
-                placeholder="Add a task for today..."
-                value={inlineTask}
-                onChange={(e) => setInlineTask(e.target.value)}
-                className="min-h-[40px]"
-              />
-              <Button type="submit" variant="default" size="md" className="min-h-[40px]">
-                Add
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        {/* Right: Overall Progress (Single score + collapsed breakdown) */}
-        <Card className="lg:col-span-1 flex flex-col">
-          <CardHeader>
-            <CardTitle>Overall Progress</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            <div>
-              <div className="flex items-baseline gap-2">
-                <span className="text-4xl font-semibold tracking-tight text-[var(--fg)]">
-                  {health.total}
-                </span>
-                <span className="text-sm text-[var(--fg-subtle)]">/ 100</span>
-              </div>
-              <p className="text-xs text-[var(--fg-muted)] mt-1">
-                Career Health Score
-              </p>
-              <div className="mt-3 h-1.5 bg-[var(--surface-elevated)] overflow-hidden">
-                <div
-                  className="h-full bg-[var(--accent)] transition-all"
-                  style={{ width: `${health.total}%` }}
-                />
-              </div>
+      {/* 3. Today's Mission Card (1 Primary + 1 Small Project/Job Action) */}
+      <div className="border border-[var(--border-strong)] bg-[var(--surface)]">
+        <div className="px-5 py-4 border-b border-[var(--border-color)] flex items-center justify-between gap-2">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+              Today&apos;s Mission · {mission.dateLabel}
             </div>
+            <p className="text-xs text-[var(--fg-muted)] mt-0.5">
+              Execute these two moves before closing your laptop.
+            </p>
+          </div>
+          <span className="text-[11px] font-mono text-[var(--fg-subtle)]">
+            {Number(missionPrimaryDone) + Number(missionSecondaryDone)} / 2 done
+          </span>
+        </div>
 
+        <div className="divide-y divide-[var(--border-color)]">
+          {/* Primary Learning Task */}
+          <div
+            className={`px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
+              missionPrimaryDone ? "bg-emerald-500/6" : "hover:bg-[var(--surface-elevated)]/40"
+            }`}
+          >
             <button
               type="button"
-              onClick={() => setShowBreakdown((v) => !v)}
-              className="flex items-center justify-between w-full border-t border-[var(--border-color)] pt-4 text-xs text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer min-h-[36px]"
+              onClick={() => handleToggleMission("primary")}
+              className="flex items-start sm:items-center gap-3.5 text-left flex-1 cursor-pointer min-h-[44px]"
             >
-              <span>{showBreakdown ? "Hide breakdown" : "Show breakdown"}</span>
-              {showBreakdown ? (
-                <ChevronUp className="h-4 w-4" />
+              {missionPrimaryDone ? (
+                <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5 sm:mt-0 animate-check-pop" />
               ) : (
-                <ChevronDown className="h-4 w-4" />
+                <Circle className="h-5 w-5 text-[var(--fg-subtle)] shrink-0 mt-0.5 sm:mt-0" />
               )}
+              <div>
+                <div
+                  className={`text-sm font-medium ${
+                    missionPrimaryDone ? "line-through text-[var(--fg-subtle)]" : "text-[var(--fg)]"
+                  }`}
+                >
+                  {mission.primaryTitle}
+                </div>
+                <div className="text-xs text-[var(--fg-subtle)] mt-0.5">
+                  {mission.primaryMinutes}m · {mission.primaryCategory} · Primary
+                </div>
+              </div>
             </button>
-
-            {showBreakdown && (
-              <div className="space-y-4 pt-1">
-                {health.components.map((c) => {
-                  const pct = Math.round((c.score / c.max) * 100);
-                  return (
-                    <div key={c.label} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-[var(--fg-muted)]">
-                          {c.label} · {c.weight}
-                        </span>
-                        <span className="font-mono text-[11px] text-[var(--fg)]">
-                          {c.score}/{c.max}
-                        </span>
-                      </div>
-                      <div className="h-1 bg-[var(--surface-elevated)] overflow-hidden">
-                        <div
-                          className="h-full bg-[var(--accent)]"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Below the fold: Collapsed-by-default Analytics */}
-      <div className="border border-[var(--border-color)] bg-[var(--surface)]">
-        <button
-          type="button"
-          onClick={() => setShowAnalytics((v) => !v)}
-          className="w-full flex items-center justify-between px-5 py-4 text-xs font-medium text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer min-h-[44px]"
-        >
-          <span>{showAnalytics ? "Hide analytics" : "View analytics"}</span>
-          {showAnalytics ? (
-            <ChevronUp className="h-4 w-4" />
-          ) : (
-            <ChevronDown className="h-4 w-4" />
-          )}
-        </button>
-
-        {showAnalytics && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 p-5 pt-2 border-t border-[var(--border-color)]">
-            <div className="space-y-2">
-              <div className="text-xs font-medium text-[var(--fg)]">Monthly Study Hours</div>
-              <div className="h-[220px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={monthlyStudyData}>
-                    <defs>
-                      <linearGradient id="studyGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.35} />
-                        <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#232327" />
-                    <XAxis dataKey="month" stroke="#71717a" fontSize={11} />
-                    <YAxis stroke="#71717a" fontSize={11} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "#17171a",
-                        border: "1px solid #323238",
-                        fontSize: "12px",
-                      }}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="hours"
-                      stroke="#3b82f6"
-                      strokeWidth={2}
-                      fill="url(#studyGrad)"
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="text-xs font-medium text-[var(--fg)]">
-                Weekly Consistency (Minutes)
-              </div>
-              <div className="h-[220px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={weeklyData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#232327" />
-                    <XAxis dataKey="day" stroke="#71717a" fontSize={11} />
-                    <YAxis stroke="#71717a" fontSize={11} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "#17171a",
-                        border: "1px solid #323238",
-                        fontSize: "12px",
-                      }}
-                    />
-                    <Bar dataKey="mins" fill="#3b82f6" />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {mission.resourceUrl.startsWith("/") ? (
+                <Link href={mission.resourceUrl}>
+                  <Button variant="outline" size="sm" className="min-h-[38px]">
+                    {mission.resourceLabel} <ArrowRight className="h-3 w-3" />
+                  </Button>
+                </Link>
+              ) : (
+                <a href={mission.resourceUrl} target="_blank" rel="noreferrer">
+                  <Button variant="outline" size="sm" className="min-h-[38px]">
+                    {mission.resourceLabel} <ExternalLink className="h-3 w-3" />
+                  </Button>
+                </a>
+              )}
             </div>
           </div>
-        )}
-      </div>
-    </div>
-  );
-}
 
-function KpiCard({
-  label,
-  value,
-  sublabel,
-}: {
-  label: string;
-  value: string;
-  sublabel?: string;
-}) {
-  return (
-    <Card className="p-5">
-      <div className="text-[11px] font-medium text-[var(--fg-subtle)]">{label}</div>
-      <div className="text-2xl font-semibold tracking-tight mt-2">{value}</div>
-      {sublabel && (
-        <div className="text-[11px] text-[var(--fg-subtle)] mt-1 truncate">{sublabel}</div>
-      )}
-    </Card>
+          {/* Secondary Project / Job Action */}
+          <div
+            className={`px-5 py-4 flex items-center justify-between gap-4 transition-colors ${
+              missionSecondaryDone ? "bg-emerald-500/6" : "hover:bg-[var(--surface-elevated)]/40"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => handleToggleMission("secondary")}
+              className="flex items-start sm:items-center gap-3.5 text-left flex-1 cursor-pointer min-h-[44px]"
+            >
+              {missionSecondaryDone ? (
+                <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5 sm:mt-0 animate-check-pop" />
+              ) : (
+                <Circle className="h-5 w-5 text-[var(--fg-subtle)] shrink-0 mt-0.5 sm:mt-0" />
+              )}
+              <div>
+                <div
+                  className={`text-sm font-medium ${
+                    missionSecondaryDone
+                      ? "line-through text-[var(--fg-subtle)]"
+                      : "text-[var(--fg)]"
+                  }`}
+                >
+                  {mission.secondaryAction}
+                </div>
+                <div className="text-xs text-[var(--fg-subtle)] mt-0.5">
+                  15m · {mission.secondaryCategory} · Quick Win
+                </div>
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Offer Readiness Pipeline (Single Crisp Horizontal Strip) */}
+      <div className="border border-[var(--border-color)] bg-[var(--surface)] p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="text-xs font-semibold text-[var(--fg)]">Offer Readiness Pipeline</div>
+          <span className="text-[11px] font-mono text-[var(--fg-subtle)]">
+            Target: {state.profile.target_comp} · {state.profile.preferred_locations.join(" / ")}
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+          {pipelineSteps.map((step, i) => (
+            <Link
+              key={step.label}
+              href={step.href}
+              className="group block border border-[var(--border-color)] bg-[var(--bg)] p-3 hover:border-[var(--accent)]/60 transition-colors"
+            >
+              <div className="flex items-center justify-between text-[10px] text-[var(--fg-subtle)]">
+                <span>0{i + 1}</span>
+                <span className="font-mono text-[var(--fg-muted)]">{step.meta}</span>
+              </div>
+              <div className="text-xs font-medium text-[var(--fg)] mt-1.5 group-hover:text-[var(--accent)] transition-colors">
+                {step.label}
+              </div>
+              <div className="mt-2.5 h-1 bg-[var(--surface-elevated)] overflow-hidden">
+                <div
+                  className={`h-full transition-all ${
+                    step.pct >= 100 ? "bg-emerald-400" : "bg-[var(--accent)]"
+                  }`}
+                  style={{ width: `${Math.min(100, step.pct)}%` }}
+                />
+              </div>
+            </Link>
+          ))}
+        </div>
+      </div>
+
+      {/* 5. Quick Capture Bar */}
+      <form
+        onSubmit={handleQuickCapture}
+        className="flex gap-2 border border-[var(--border-color)] bg-[var(--surface)] p-2.5"
+      >
+        <Input
+          placeholder="Quick capture: paste a job URL or type a task / note..."
+          value={quickInput}
+          onChange={(e) => setQuickInput(e.target.value)}
+          className="border-transparent bg-transparent focus-visible:border-transparent min-h-[40px]"
+        />
+        <Button type="submit" variant="primary" size="md" className="min-h-[40px] shrink-0">
+          <Send className="h-3.5 w-3.5" /> Capture
+        </Button>
+      </form>
+
+      {/* Extra Daily Tasks & Week 1 Lineup */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Week 1 Sprint Lineup */}
+        <div className="border border-[var(--border-color)] bg-[var(--surface)] p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--fg-subtle)]">
+              Week 1 Lineup (Dec 31 – Jan 6)
+            </h2>
+            <Link href="/roadmap" className="text-xs text-[var(--accent)] hover:underline">
+              Full roadmap
+            </Link>
+          </div>
+          <div className="divide-y divide-[var(--border-color)] border border-[var(--border-color)]">
+            {WEEK_1_MISSIONS.map((m) => {
+              const isToday = m.dayIndex === mission.dayIndex && sprint.weekNumber === 1;
+              return (
+                <div
+                  key={m.dayIndex}
+                  className={`flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs ${
+                    isToday ? "bg-[var(--accent)]/10 border-l-2 border-l-[var(--accent)]" : ""
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="font-mono text-[10px] text-[var(--fg-subtle)] w-11 shrink-0">
+                      {m.dateLabel}
+                    </span>
+                    <span className={`truncate ${isToday ? "text-[var(--fg)] font-medium" : "text-[var(--fg-muted)]"}`}>
+                      {m.primaryTitle}
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-[var(--fg-subtle)] shrink-0">
+                    {m.primaryMinutes}m
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Captured Tasks */}
+        <div className="border border-[var(--border-color)] bg-[var(--surface)] p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--fg-subtle)]">
+              Action Queue ({state.tasks.filter((t) => t.status !== "Done").length} open)
+            </h2>
+            <span className="text-[11px] font-mono text-[var(--fg-subtle)]">
+              Health {health.total}/100
+            </span>
+          </div>
+          {state.tasks.length === 0 ? (
+            <p className="text-xs text-[var(--fg-subtle)] py-6 text-center">
+              Queue clear. Use Quick Capture above to drop a task or job URL.
+            </p>
+          ) : (
+            <div className="divide-y divide-[var(--border-color)] border border-[var(--border-color)]">
+              {state.tasks.slice(0, 6).map((t) => {
+                const done = t.status === "Done";
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => toggleTaskDone(t.id)}
+                    className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-[var(--surface-elevated)]/40 cursor-pointer min-h-[42px]"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {done ? (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                      ) : (
+                        <Circle className="h-4 w-4 text-[var(--fg-subtle)] shrink-0" />
+                      )}
+                      <span
+                        className={`text-xs truncate ${
+                          done ? "line-through text-[var(--fg-subtle)]" : "text-[var(--fg)]"
+                        }`}
+                      >
+                        {t.title}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-[var(--fg-subtle)] shrink-0">
+                      {t.estimated_mins ? `${t.estimated_mins}m · ` : ""}
+                      {t.category}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Collapsible Health Score Breakdown */}
+          <button
+            type="button"
+            onClick={() => setShowBreakdown((v) => !v)}
+            className="w-full flex items-center justify-between pt-2 text-xs text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer"
+          >
+            <span>
+              {showBreakdown
+                ? "Hide score breakdown"
+                : `Show score breakdown (${totalStudyHrs.toFixed(1)}h logged)`}
+            </span>
+            {showBreakdown ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </button>
+          {showBreakdown && (
+            <div className="space-y-2.5 pt-1">
+              {health.components.map((c) => (
+                <div key={c.label} className="space-y-1">
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-[var(--fg-muted)]">
+                      {c.label} · {c.weight}
+                    </span>
+                    <span className="font-mono text-[var(--fg)]">
+                      {c.score}/{c.max}
+                    </span>
+                  </div>
+                  <div className="h-1 bg-[var(--surface-elevated)] overflow-hidden">
+                    <div
+                      className="h-full bg-[var(--accent)]"
+                      style={{ width: `${Math.round((c.score / c.max) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <FocusTimer
+        open={timerOpen}
+        onClose={() => setTimerOpen(false)}
+        defaultTopic={mission.primaryTitle}
+        defaultCategory={mission.primaryCategory}
+        defaultMinutes={60}
+      />
+    </div>
   );
 }

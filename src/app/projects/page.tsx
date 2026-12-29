@@ -48,9 +48,9 @@ export default function ProjectsPage() {
   const [liveUrl, setLiveUrl] = useState("");
   const [status, setStatus] = useState<ProjectStatus>("Planned");
 
-  const visibleProjects = state.projects.filter((p) =>
-    showArchived ? p.is_archived : !p.is_archived
-  );
+  const visibleProjects = [...state.projects]
+    .filter((p) => (showArchived ? p.is_archived : !p.is_archived))
+    .sort((a, b) => Number(b.is_primary) - Number(a.is_primary));
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();

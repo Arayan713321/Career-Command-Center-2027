@@ -73,6 +73,7 @@ export default function ApplicationsPage() {
   const [jd, setJd] = useState("");
   const [resumeVersion, setResumeVersion] = useState("Master Resume");
   const [recruiter, setRecruiter] = useState("");
+  const [quickPasteUrl, setQuickPasteUrl] = useState("");
 
   const filtered = useMemo(() => {
     return state.applications.filter((a) => {
@@ -174,6 +175,56 @@ export default function ApplicationsPage() {
   };
 
   const activeFollowups = state.followups.filter((f) => !f.done);
+  const weeklyGoal = state.settings.weekly_app_goal || 10;
+  const weeklyGoalPct = Math.min(100, Math.round((sentCount / weeklyGoal) * 100));
+  const followupsDueToday = activeFollowups.filter((f) => f.due_date <= formatDateInput());
+
+  const handleQuickPaste = (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = quickPasteUrl.trim();
+    if (!raw) return;
+    let host = "Saved Company";
+    try {
+      host = new URL(raw).hostname.replace("www.", "").split(".")[0];
+      host = host.charAt(0).toUpperCase() + host.slice(1);
+    } catch {
+      host = raw.slice(0, 32);
+    }
+    addApplication({
+      discovery_id: null,
+      company: host,
+      role: "Implementation / Integration Engineer",
+      job_description: "",
+      url: raw.startsWith("http") ? raw : "",
+      location: "Remote India",
+      work_model: "Remote",
+      salary: "₹6–8 LPA",
+      experience_req: "0–2 yrs",
+      required_skills: [],
+      status: "Saved",
+      discovered_date: formatDateInput(),
+      applied_date: null,
+      deadline_date: null,
+      resume_version: "Master Resume",
+      cover_letter_url: "",
+      referral_info: "",
+      recruiter_info: "",
+      stage: "Saved",
+      next_followup_date: null,
+      notes: "Quick-pasted from Job Applications bar.",
+      rejection_reason: "",
+      outcome: "",
+      fit_breakdown: {
+        skills: 75,
+        experience: 75,
+        roleRelevance: 85,
+        location: 90,
+        salary: 80,
+        growth: 85,
+      },
+    });
+    setQuickPasteUrl("");
+  };
 
   return (
     <div className="space-y-6">
@@ -188,6 +239,54 @@ export default function ApplicationsPage() {
         <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
           <Plus className="h-3.5 w-3.5" /> Add Application
         </Button>
+      </div>
+
+      {/* Weekly Application Goal Meter + Quick-Paste URL */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="border border-[var(--border-color)] bg-[var(--surface)] p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="text-xs font-semibold text-[var(--fg)]">Weekly Application Goal</div>
+            <span className="text-xs font-mono text-[var(--accent)]">
+              {sentCount} / {weeklyGoal} sent
+            </span>
+          </div>
+          <div className="h-2 bg-[var(--surface-elevated)] overflow-hidden">
+            <div
+              className={`h-full transition-all ${
+                weeklyGoalPct >= 100 ? "bg-emerald-400" : "bg-[var(--accent)]"
+              }`}
+              style={{ width: `${weeklyGoalPct}%` }}
+            />
+          </div>
+          <div className="flex items-center justify-between text-[11px] text-[var(--fg-subtle)]">
+            <span>{weeklyGoalPct}% of weekly target</span>
+            {followupsDueToday.length > 0 ? (
+              <span className="text-amber-400 font-medium">
+                Follow up today ({followupsDueToday.length})
+              </span>
+            ) : (
+              <span>No overdue follow-ups</span>
+            )}
+          </div>
+        </div>
+
+        <form
+          onSubmit={handleQuickPaste}
+          className="border border-[var(--border-color)] bg-[var(--surface)] p-5 flex flex-col justify-between gap-3"
+        >
+          <div className="text-xs font-semibold text-[var(--fg)]">Quick-Paste Job URL</div>
+          <div className="flex gap-2">
+            <Input
+              placeholder="Paste LinkedIn / Wellfound / careers link..."
+              value={quickPasteUrl}
+              onChange={(e) => setQuickPasteUrl(e.target.value)}
+              className="min-h-[40px]"
+            />
+            <Button type="submit" variant="primary" size="md" className="min-h-[40px] shrink-0">
+              Save Role
+            </Button>
+          </div>
+        </form>
       </div>
 
       {/* Analytics Row */}
