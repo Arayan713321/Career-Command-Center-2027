@@ -3,6 +3,8 @@
 -- Safe additive migration: never drops or modifies existing tables/data.
 -- ==============================================================================
 
+create extension if not exists "pgcrypto";
+
 -- 1. quiz_attempts
 create table if not exists public.quiz_attempts (
   id uuid primary key default gen_random_uuid(),

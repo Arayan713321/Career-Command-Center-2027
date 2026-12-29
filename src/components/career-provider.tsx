@@ -434,8 +434,28 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
   );
 
   const toggleMilestone = useCallback((id: string) => {
-    setState((prev) => {
-      const nextMilestones = prev.milestones.map((m) =>
+    const nextMilestones = state.milestones.map((m) =>
+      m.id === id
+        ? {
+            ...m,
+            completed: !m.completed,
+            completed_at: !m.completed ? new Date().toISOString() : null,
+          }
+        : m
+    );
+    const nextState = { ...state, milestones: nextMilestones };
+    const newSlugs = evaluateNewlyEarnedBadges(nextState);
+    const newBadges: UserBadge[] = newSlugs.map((slug) => ({
+      id: generateId(),
+      user_id: uid,
+      badge_slug: slug,
+      earned_at: new Date().toISOString(),
+      evidence: "Earned via Integration Hub milestones",
+    }));
+
+    setState((prev) => ({
+      ...prev,
+      milestones: prev.milestones.map((m) =>
         m.id === id
           ? {
               ...m,
@@ -443,27 +463,34 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
               completed_at: !m.completed ? new Date().toISOString() : null,
             }
           : m
-      );
-      const nextState = { ...prev, milestones: nextMilestones };
-      const newSlugs = evaluateNewlyEarnedBadges(nextState);
-      if (!newSlugs.length) return nextState;
-      const newBadges: UserBadge[] = newSlugs.map((slug) => ({
-        id: generateId(),
-        user_id: uid,
-        badge_slug: slug,
-        earned_at: new Date().toISOString(),
-        evidence: "Earned via Integration Hub milestones",
-      }));
-      newSlugs.forEach((slug) => {
-        const def = BADGE_DEFS.find((b) => b.slug === slug);
-        toast.success(`Badge unlocked: ${def?.title ?? slug}`);
-      });
-      return {
-        ...nextState,
-        earnedBadges: [...prev.earnedBadges, ...newBadges],
-      };
+      ),
+      earnedBadges: newBadges.length
+        ? [...(prev.earnedBadges ?? []), ...newBadges]
+        : prev.earnedBadges ?? [],
+    }));
+
+    newSlugs.forEach((slug) => {
+      const def = BADGE_DEFS.find((b) => b.slug === slug);
+      toast.success(`Badge unlocked: ${def?.title ?? slug}`);
     });
-  }, [uid]);
+
+    if (newSlugs.length && supabaseReady && mode === "supabase") {
+      const sb = createSupabaseBrowserClient();
+      sb?.auth.getUser().then(({ data }) => {
+        if (!data.user) return;
+        sb.from("user_badges")
+          .upsert(
+            newSlugs.map((slug) => ({
+              user_id: data.user!.id,
+              badge_slug: slug,
+              evidence: "Earned via Integration Hub milestones",
+            })),
+            { onConflict: "user_id,badge_slug" }
+          )
+          .then(() => {});
+      });
+    }
+  }, [state, uid, supabaseReady, mode]);
 
   const deleteMilestone = useCallback((id: string) => {
     setState((prev) => ({
@@ -809,34 +836,57 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
         user_id: uid,
         attempted_at: new Date().toISOString(),
       };
-      let awarded: string[] = [];
-      setState((prev) => {
-        const nextAttempts = [entry, ...(prev.quizAttempts ?? [])];
-        const nextState = { ...prev, quizAttempts: nextAttempts };
-        const newSlugs = evaluateNewlyEarnedBadges(nextState);
-        awarded = newSlugs;
-        const newBadges: UserBadge[] = newSlugs.map((slug) => ({
-          id: generateId(),
-          user_id: uid,
-          badge_slug: slug,
-          earned_at: new Date().toISOString(),
-          evidence: `Passed ${attempt.track_slug} quiz (${attempt.score_pct}%)`,
-        }));
-        return {
-          ...nextState,
-          earnedBadges: [...(prev.earnedBadges ?? []), ...newBadges],
-        };
-      });
+
+      // Compute newly earned badges synchronously so caller gets exact list immediately
+      const previewState: CareerStoreState = {
+        ...state,
+        quizAttempts: [entry, ...(state.quizAttempts ?? [])],
+        earnedBadges: state.earnedBadges ?? [],
+      };
+      const newSlugs = evaluateNewlyEarnedBadges(previewState);
+      const newBadges: UserBadge[] = newSlugs.map((slug) => ({
+        id: generateId(),
+        user_id: uid,
+        badge_slug: slug,
+        earned_at: new Date().toISOString(),
+        evidence: `Passed ${attempt.track_slug} quiz (${attempt.score_pct}%)`,
+      }));
+
+      setState((prev) => ({
+        ...prev,
+        quizAttempts: [entry, ...(prev.quizAttempts ?? [])],
+        earnedBadges: newBadges.length
+          ? [...(prev.earnedBadges ?? []), ...newBadges]
+          : prev.earnedBadges ?? [],
+      }));
 
       if (supabaseReady && mode === "supabase") {
         const sb = createSupabaseBrowserClient();
-        sb?.from("quiz_attempts").insert({
-          user_id: uid,
-          track_slug: entry.track_slug,
-          score_pct: entry.score_pct,
-          passed: entry.passed,
-          weak_topics: entry.weak_topics,
-          answers_json: entry.answers_json,
+        sb?.auth.getUser().then(({ data }) => {
+          if (!data.user) return;
+          const authUid = data.user.id;
+          sb.from("quiz_attempts")
+            .insert({
+              user_id: authUid,
+              track_slug: entry.track_slug,
+              score_pct: entry.score_pct,
+              passed: entry.passed,
+              weak_topics: entry.weak_topics,
+              answers_json: entry.answers_json,
+            })
+            .then(() => {});
+          if (newSlugs.length) {
+            sb.from("user_badges")
+              .upsert(
+                newSlugs.map((slug) => ({
+                  user_id: authUid,
+                  badge_slug: slug,
+                  evidence: `Passed ${attempt.track_slug} quiz (${attempt.score_pct}%)`,
+                })),
+                { onConflict: "user_id,badge_slug" }
+              )
+              .then(() => {});
+          }
         });
       }
 
@@ -845,9 +895,14 @@ export function CareerProvider({ children }: { children: React.ReactNode }) {
       } else {
         toast.info(`Score ${attempt.score_pct}% — review weak topics and retry.`);
       }
-      return awarded;
+      newSlugs.forEach((slug) => {
+        const def = BADGE_DEFS.find((b) => b.slug === slug);
+        toast.success(`Badge unlocked: ${def?.title ?? slug}`);
+      });
+
+      return newSlugs;
     },
-    [uid, supabaseReady, mode]
+    [state, uid, supabaseReady, mode]
   );
 
   return (
