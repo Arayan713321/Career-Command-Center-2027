@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
+import { JOBS_TABS, SectionTabs } from "@/components/section-tabs";
 import { DISCOVERY_PRESET_FILTERS } from "@/lib/types";
 import { formatDateInput, formatShortDate } from "@/lib/utils";
 
@@ -67,6 +68,7 @@ export default function DiscoverPage() {
 
   return (
     <div className="space-y-6">
+      <SectionTabs items={JOBS_TABS} />
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Job Discovery</h1>

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
+import { LEARN_TABS, SectionTabs } from "@/components/section-tabs";
 import { SKILL_STATUSES, SKILL_TIERS, type Skill, type SkillStatus, type SkillTier } from "@/lib/types";
 import { formatDateInput, formatShortDate } from "@/lib/utils";
 
@@ -78,6 +79,7 @@ export default function SkillsPage() {
 
   return (
     <div className="space-y-6">
+      <SectionTabs items={LEARN_TABS} />
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Skill Matrix</h1>

@@ -36,6 +36,18 @@ export function getDayOfYear(date: Date = new Date()): number {
   return Math.floor(diff / (1000 * 60 * 60 * 24));
 }
 
+export function get2027CountdownLabel(date: Date = new Date()): string {
+  const today = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const start2027 = new Date(2027, 0, 1);
+  if (today < start2027) {
+    const daysTo = Math.round((start2027.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    return `${daysTo} ${daysTo === 1 ? "day" : "days"} to 2027`;
+  }
+  const end2027 = new Date(2027, 11, 31);
+  const daysLeft = Math.max(0, Math.round((end2027.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
+  return `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left in 2027`;
+}
+
 export function getDaysLeftIn2027(date: Date = new Date()): number {
   const end = new Date(2027, 11, 31);
   const diff = end.getTime() - new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();

@@ -6,7 +6,7 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
     <input
       ref={ref}
       className={cn(
-        "flex h-8.5 w-full rounded-md border border-[var(--border-color)] bg-[var(--bg)] px-2.5 py-1.5 text-xs text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus-visible:outline-none focus-visible:border-[var(--accent)] disabled:opacity-50",
+        "flex h-9 w-full border border-[var(--border-color)] bg-[var(--bg)] px-3 py-1.5 text-xs text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus-visible:outline-none focus-visible:border-[var(--accent)] disabled:opacity-50",
         className
       )}
       {...props}
@@ -22,7 +22,7 @@ export const Textarea = React.forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      "flex min-h-[72px] w-full rounded-md border border-[var(--border-color)] bg-[var(--bg)] px-2.5 py-2 text-xs text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus-visible:outline-none focus-visible:border-[var(--accent)] disabled:opacity-50",
+      "flex min-h-[72px] w-full border border-[var(--border-color)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus-visible:outline-none focus-visible:border-[var(--accent)] disabled:opacity-50",
       className
     )}
     {...props}
@@ -37,7 +37,7 @@ export const Select = React.forwardRef<
   <select
     ref={ref}
     className={cn(
-      "flex h-8.5 w-full rounded-md border border-[var(--border-color)] bg-[var(--bg)] px-2.5 py-1 text-xs text-[var(--fg)] focus-visible:outline-none focus-visible:border-[var(--accent)] disabled:opacity-50",
+      "flex h-9 w-full border border-[var(--border-color)] bg-[var(--bg)] px-2.5 py-1 text-xs text-[var(--fg)] focus-visible:outline-none focus-visible:border-[var(--accent)] disabled:opacity-50",
       className
     )}
     {...props}

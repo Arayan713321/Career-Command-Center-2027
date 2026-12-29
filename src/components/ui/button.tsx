@@ -24,10 +24,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     };
 
     const sizes: Record<string, string> = {
-      sm: "h-7 px-2.5 text-xs rounded-md gap-1.5",
-      md: "h-8.5 px-3 text-xs font-medium rounded-md gap-1.5",
-      lg: "h-10 px-4 text-sm font-medium rounded-md gap-2",
-      icon: "h-8 w-8 rounded-md p-0",
+      sm: "h-8 px-3 text-xs gap-1.5",
+      md: "h-9 px-3.5 text-xs font-medium gap-1.5",
+      lg: "h-10 px-4 text-sm font-medium gap-2",
+      icon: "h-8 w-8 p-0",
     };
 
     return (

@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PROJECTS_TABS, SectionTabs } from "@/components/section-tabs";
 
 export default function RoadmapPage() {
   const { state, toggleRoadmapMilestone, addRoadmapMilestone } = useCareer();
@@ -28,6 +29,7 @@ export default function RoadmapPage() {
 
   return (
     <div className="space-y-6">
+      <SectionTabs items={PROJECTS_TABS} />
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Career Roadmap 2027</h1>

@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { PROJECTS_TABS, SectionTabs } from "@/components/section-tabs";
 import { getProjectProgress } from "@/lib/analytics";
 import { PROJECT_STATUSES, type ProjectStatus } from "@/lib/types";
 
@@ -100,6 +101,7 @@ export default function ProjectsPage() {
 
   return (
     <div className="space-y-6">
+      <SectionTabs items={PROJECTS_TABS} />
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Projects & Portfolio</h1>
