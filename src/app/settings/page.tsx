@@ -79,8 +79,8 @@ export default function SettingsPage() {
           </p>
           <pre className="rounded-md border border-[var(--border-color)] bg-[var(--bg)] p-3 text-[11px] font-mono overflow-x-auto">
 {`NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key # server-only`}
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
+# Optional legacy alias: NEXT_PUBLIC_SUPABASE_ANON_KEY=...`}
           </pre>
           <p className="text-[11px] text-[var(--fg-subtle)]">
             Supabase client detected: {supabaseReady ? "Yes" : "No"} · Schema migration located at{" "}
